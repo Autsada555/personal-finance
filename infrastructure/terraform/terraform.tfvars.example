@@ -1,0 +1,4 @@
+environment     = "production"
+host            = "finance.example.com"
+region          = "ap-southeast"
+data_volume_gib = 40

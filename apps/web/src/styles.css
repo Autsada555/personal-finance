@@ -1,0 +1,45 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Noto Sans Thai", "IBM Plex Sans", "Segoe UI", sans-serif;
+  --color-ink: #0b1f1a;
+  --color-canvas: #f4f7f3;
+  --color-mint: #1f9d72;
+  --color-mint-dark: #0d684e;
+  --color-lime: #c8f25f;
+  --color-sand: #efe8d8;
+}
+
+:root {
+  font-family: var(--font-sans);
+  color: #0b1f1a;
+  background: #f4f7f3;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 320px; min-height: 100vh; }
+button, input, select, textarea { font: inherit; }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: 3px solid rgba(31, 157, 114, .32);
+  outline-offset: 2px;
+}
+
+.noise {
+  background-image: radial-gradient(rgba(11, 31, 26, .055) .7px, transparent .7px);
+  background-size: 8px 8px;
+}
+
+.balance-grid {
+  background-image:
+    linear-gradient(rgba(255,255,255,.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,.04) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .enter { animation: enter .35s ease-out both; }
+  @keyframes enter { from { opacity: 0; transform: translateY(8px); } }
+}
+

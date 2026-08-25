@@ -1,0 +1,25 @@
+services:
+  postgres:
+    ports: !reset []
+    restart: unless-stopped
+  redis:
+    ports: !reset []
+    restart: unless-stopped
+  api:
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+  worker:
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+  web:
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp, /var/cache/nginx, /var/run]
+  nginx:
+    ports: !override
+      - "80:8080"
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/var/cache/nginx, /var/run]

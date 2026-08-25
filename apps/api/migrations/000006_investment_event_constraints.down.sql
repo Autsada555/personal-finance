@@ -1,0 +1,1 @@
+ALTER TABLE investment_transactions DROP CONSTRAINT IF EXISTS investment_event_shape_check;

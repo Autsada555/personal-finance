@@ -1,0 +1,509 @@
+openapi: 3.1.0
+info:
+  title: Personal Finance API
+  version: 0.1.0
+  description: Implemented API surface. Money values are decimal strings.
+servers:
+  - url: http://localhost:8080
+    description: Local Docker gateway
+tags:
+  - name: Operations
+  - name: Authentication
+  - name: Accounts
+  - name: Transactions
+  - name: Planning
+  - name: Portfolio
+  - name: Reports
+  - name: Tax
+  - name: Data
+  - name: Calculators
+  - name: Notifications
+paths:
+  /health:
+    get:
+      tags: [Operations]
+      operationId: health
+      responses:
+        "200": { $ref: "#/components/responses/Health" }
+  /ready:
+    get:
+      tags: [Operations]
+      operationId: readiness
+      responses:
+        "200": { description: Required dependencies are ready }
+        "503": { description: One or more required dependencies are unavailable }
+  /api/v1/auth/register:
+    post:
+      tags: [Authentication]
+      operationId: register
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, password, display_name]
+              properties:
+                email: { type: string, format: email, maxLength: 254 }
+                password: { type: string, minLength: 12, maxLength: 1024 }
+                display_name: { type: string, minLength: 1, maxLength: 120 }
+      responses:
+        "201": { $ref: "#/components/responses/User" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+  /api/v1/auth/login:
+    post:
+      tags: [Authentication]
+      operationId: login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+      responses:
+        "200": { $ref: "#/components/responses/User" }
+        "401": { $ref: "#/components/responses/Error" }
+  /api/v1/auth/refresh:
+    post:
+      tags: [Authentication]
+      operationId: refresh
+      security: [{ refreshCookie: [], csrfHeader: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/User" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+  /api/v1/auth/logout:
+    post:
+      tags: [Authentication]
+      operationId: logout
+      security: [{ refreshCookie: [], csrfHeader: [] }]
+      responses:
+        "204": { description: Session revoked and cookies cleared }
+  /api/v1/auth/logout-all:
+    post:
+      tags: [Authentication]
+      operationId: logoutAll
+      security: [{ accessCookie: [], csrfHeader: [] }]
+      responses:
+        "204": { description: All sessions revoked }
+  /api/v1/auth/forgot-password:
+    post:
+      tags: [Authentication]
+      operationId: forgotPassword
+      responses: { "202": { description: Request accepted without revealing whether the email exists } }
+  /api/v1/auth/reset-password:
+    post:
+      tags: [Authentication]
+      operationId: resetPassword
+      responses: { "204": { description: Password changed and all sessions revoked }, "422": { $ref: "#/components/responses/Error" } }
+  /api/v1/auth/verify-email:
+    post:
+      tags: [Authentication]
+      operationId: verifyEmail
+      responses: { "204": { description: Email verified }, "422": { $ref: "#/components/responses/Error" } }
+  /api/v1/auth/change-password:
+    post:
+      tags: [Authentication]
+      operationId: changePassword
+      security: [{ accessCookie: [], csrfHeader: [] }]
+      responses: { "204": { description: Password changed and all sessions revoked }, "401": { $ref: "#/components/responses/Error" } }
+  /api/v1/auth/sessions:
+    get:
+      tags: [Authentication]
+      operationId: listSessions
+      security: [{ accessCookie: [] }]
+      responses: { "200": { description: Active user sessions } }
+  /api/v1/auth/sessions/{id}:
+    delete:
+      tags: [Authentication]
+      operationId: revokeSession
+      security: [{ accessCookie: [], csrfHeader: [] }]
+      parameters: [{ $ref: "#/components/parameters/ResourceID" }]
+      responses: { "204": { description: Session revoked }, "404": { $ref: "#/components/responses/Error" } }
+  /api/v1/auth/resend-verification:
+    post:
+      tags: [Authentication]
+      operationId: resendVerification
+      security: [{ accessCookie: [], csrfHeader: [] }]
+      responses: { "202": { description: Verification request accepted } }
+  /api/v1/profile:
+    get:
+      tags: [Authentication]
+      operationId: profile
+      security: [{ accessCookie: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/User" }
+        "401": { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [Authentication]
+      operationId: deleteProfile
+      security: [{ accessCookie: [], csrfHeader: [] }]
+      responses: { "204": { description: Identity soft-deleted after password and exact confirmation }, "401": { $ref: "#/components/responses/Error" } }
+  /api/v1/accounts:
+    get:
+      tags: [Accounts]
+      operationId: listAccounts
+      security: [{ accessCookie: [] }]
+      parameters:
+        - in: query
+          name: include_archived
+          schema: { type: boolean, default: false }
+      responses:
+        "200":
+          description: User-scoped accounts with calculated balances
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [accounts]
+                    properties:
+                      accounts: { type: array, items: { $ref: "#/components/schemas/Account" } }
+    post:
+      tags: [Accounts]
+      operationId: createAccount
+      security: [{ accessCookie: [], csrfHeader: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateAccount" }
+      responses:
+        "201": { description: Account created }
+        "422": { $ref: "#/components/responses/Error" }
+  /api/v1/accounts/{id}/archive:
+    post:
+      tags: [Accounts]
+      operationId: archiveAccount
+      security: [{ accessCookie: [], csrfHeader: [] }]
+      parameters:
+        - $ref: "#/components/parameters/ResourceID"
+      responses:
+        "204": { description: Account archived }
+        "404": { $ref: "#/components/responses/Error" }
+  /api/v1/transactions:
+    get:
+      tags: [Transactions]
+      operationId: listTransactions
+      security: [{ accessCookie: [] }]
+      parameters:
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+      responses:
+        "200":
+          description: Recent user-scoped transactions
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      transactions: { type: array, items: { $ref: "#/components/schemas/Transaction" } }
+    post:
+      tags: [Transactions]
+      operationId: createTransaction
+      security: [{ accessCookie: [], csrfHeader: [] }]
+      parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateTransaction" }
+      responses:
+        "201": { description: Transaction created }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+  /api/v1/transactions/transfers:
+    post:
+      tags: [Transactions]
+      operationId: createTransfer
+      security: [{ accessCookie: [], csrfHeader: [] }]
+      parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateTransfer" }
+      responses:
+        "201": { description: Atomic transfer created }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+  /api/v1/transactions/{id}/void:
+    post:
+      tags: [Transactions]
+      operationId: voidTransaction
+      security: [{ accessCookie: [], csrfHeader: [] }]
+      parameters: [{ $ref: "#/components/parameters/ResourceID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 3, maxLength: 500 }
+      responses:
+        "204": { description: Transaction voided }
+        "404": { $ref: "#/components/responses/Error" }
+  /api/v1/categories:
+    get:
+      tags: [Transactions]
+      operationId: listCategories
+      security: [{ accessCookie: [] }]
+      responses: { "200": { description: User categories } }
+    post:
+      tags: [Transactions]
+      operationId: createCategory
+      security: [{ accessCookie: [], csrfHeader: [] }]
+      responses: { "201": { description: Category created }, "422": { $ref: "#/components/responses/Error" } }
+  /api/v1/categories/{id}/archive:
+    post:
+      tags: [Transactions]
+      operationId: archiveCategory
+      security: [{ accessCookie: [], csrfHeader: [] }]
+      parameters: [{ $ref: "#/components/parameters/ResourceID" }]
+      responses: { "204": { description: Custom category archived }, "404": { $ref: "#/components/responses/Error" } }
+  /api/v1/reports/dashboard:
+    get:
+      tags: [Reports]
+      operationId: dashboardReport
+      security: [{ accessCookie: [] }]
+      parameters:
+        - in: query
+          name: as_of
+          schema: { type: string, format: date }
+      responses: { "200": { description: Per-currency authoritative dashboard summary } }
+  /api/v1/budgets:
+    get: { tags: [Planning], operationId: listBudgets, security: [{ accessCookie: [] }], responses: { "200": { description: User budgets } } }
+    post: { tags: [Planning], operationId: createBudget, security: [{ accessCookie: [], csrfHeader: [] }], responses: { "201": { description: Budget created }, "422": { $ref: "#/components/responses/Error" } } }
+  /api/v1/goals:
+    get: { tags: [Planning], operationId: listGoals, security: [{ accessCookie: [] }], responses: { "200": { description: Goals with derived contributions } } }
+    post: { tags: [Planning], operationId: createGoal, security: [{ accessCookie: [], csrfHeader: [] }], responses: { "201": { description: Goal created }, "422": { $ref: "#/components/responses/Error" } } }
+  /api/v1/goals/{id}/contributions:
+    post: { tags: [Planning], operationId: contributeGoal, security: [{ accessCookie: [], csrfHeader: [] }], parameters: [{ $ref: "#/components/parameters/ResourceID" }], responses: { "201": { description: Goal contribution recorded } } }
+  /api/v1/bills:
+    get: { tags: [Planning], operationId: listBills, security: [{ accessCookie: [] }], responses: { "200": { description: User bills } } }
+    post: { tags: [Planning], operationId: createBill, security: [{ accessCookie: [], csrfHeader: [] }], responses: { "201": { description: Bill created } } }
+  /api/v1/bills/{id}/pay:
+    post: { tags: [Planning], operationId: payBill, security: [{ accessCookie: [], csrfHeader: [] }], parameters: [{ $ref: "#/components/parameters/ResourceID" }], responses: { "204": { description: Bill linked to matching posted expense } } }
+  /api/v1/subscriptions:
+    get: { tags: [Planning], operationId: listSubscriptions, security: [{ accessCookie: [] }], responses: { "200": { description: User subscriptions } } }
+    post: { tags: [Planning], operationId: createSubscription, security: [{ accessCookie: [], csrfHeader: [] }], responses: { "201": { description: Subscription created } } }
+  /api/v1/debts:
+    get: { tags: [Planning], operationId: listDebts, security: [{ accessCookie: [] }], responses: { "200": { description: Debts with derived remaining principal } } }
+    post: { tags: [Planning], operationId: createDebt, security: [{ accessCookie: [], csrfHeader: [] }], responses: { "201": { description: Debt created } } }
+  /api/v1/debts/{id}/payments:
+    post: { tags: [Planning], operationId: createDebtPayment, security: [{ accessCookie: [], csrfHeader: [] }], parameters: [{ $ref: "#/components/parameters/ResourceID" }], responses: { "201": { description: Debt payment recorded with optional exact allocation } } }
+  /api/v1/assets:
+    get: { tags: [Planning], operationId: listAssets, security: [{ accessCookie: [] }], responses: { "200": { description: Manual estimated assets } } }
+    post: { tags: [Planning], operationId: createAsset, security: [{ accessCookie: [], csrfHeader: [] }], responses: { "201": { description: Manual asset created } } }
+  /api/v1/portfolio/securities:
+    get: { tags: [Portfolio], operationId: listSecurities, security: [{ accessCookie: [] }], responses: { "200": { description: User securities } } }
+    post: { tags: [Portfolio], operationId: createSecurity, security: [{ accessCookie: [], csrfHeader: [] }], responses: { "201": { description: Security created } } }
+  /api/v1/portfolio/securities/{id}/prices:
+    post: { tags: [Portfolio], operationId: setManualPrice, security: [{ accessCookie: [], csrfHeader: [] }], parameters: [{ $ref: "#/components/parameters/ResourceID" }], responses: { "201": { description: Timestamped manual price stored } } }
+  /api/v1/portfolio/events:
+    get: { tags: [Portfolio], operationId: listPortfolioEvents, security: [{ accessCookie: [] }], responses: { "200": { description: Portfolio events } } }
+    post: { tags: [Portfolio], operationId: createPortfolioEvent, security: [{ accessCookie: [], csrfHeader: [] }], responses: { "201": { description: Validated portfolio event created } } }
+  /api/v1/portfolio/holdings:
+    get: { tags: [Portfolio], operationId: listHoldings, security: [{ accessCookie: [] }], responses: { "200": { description: FIFO holdings and manual valuation } } }
+  /api/v1/tax/rule-sets:
+    get: { tags: [Tax], operationId: listTaxRuleSets, security: [{ accessCookie: [] }], responses: { "200": { description: Active externally verified tax rule sets } } }
+  /api/v1/tax/estimates:
+    post: { tags: [Tax], operationId: createTaxEstimate, security: [{ accessCookie: [], csrfHeader: [] }], responses: { "201": { description: Version-pinned estimate snapshot }, "422": { $ref: "#/components/responses/Error" } } }
+  /api/v1/imports/csv:
+    post:
+      tags: [Data]
+      operationId: previewCSV
+      security: [{ accessCookie: [], csrfHeader: [] }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [account_id, file]
+              properties: { account_id: { type: string, format: uuid }, file: { type: string, format: binary } }
+      responses: { "201": { description: Validated non-committed row preview } }
+  /api/v1/imports/{id}/confirm:
+    post: { tags: [Data], operationId: confirmImport, security: [{ accessCookie: [], csrfHeader: [] }], parameters: [{ $ref: "#/components/parameters/ResourceID" }], responses: { "200": { description: Selected valid rows atomically materialized } } }
+  /api/v1/exports/me:
+    get: { tags: [Data], operationId: exportMyData, security: [{ accessCookie: [] }], responses: { "200": { description: Private consistent JSON snapshot } } }
+  /api/v1/calculators/spending-forecast:
+    post: { tags: [Calculators], operationId: spendingForecast, security: [{ accessCookie: [], csrfHeader: [] }], responses: { "200": { description: Linear deterministic estimate } } }
+  /api/v1/calculators/emergency-fund:
+    post: { tags: [Calculators], operationId: emergencyFund, security: [{ accessCookie: [], csrfHeader: [] }], responses: { "200": { description: Optional target estimate } } }
+  /api/v1/calculators/amortization:
+    post: { tags: [Calculators], operationId: amortization, security: [{ accessCookie: [], csrfHeader: [] }], responses: { "200": { description: Exact-decimal amortization simulation } } }
+  /api/v1/calculators/debt-payoff:
+    post: { tags: [Calculators], operationId: debtPayoff, security: [{ accessCookie: [], csrfHeader: [] }], responses: { "200": { description: "Snowball, avalanche, or custom simulation" } } }
+  /api/v1/notifications:
+    get: { tags: [Notifications], operationId: listNotifications, security: [{ accessCookie: [] }], responses: { "200": { description: At most 100 user notifications } } }
+  /api/v1/notifications/{id}/read:
+    post: { tags: [Notifications], operationId: readNotification, security: [{ accessCookie: [], csrfHeader: [] }], parameters: [{ $ref: "#/components/parameters/ResourceID" }], responses: { "204": { description: Notification marked read } } }
+components:
+  securitySchemes:
+    accessCookie: { type: apiKey, in: cookie, name: pf_access }
+    refreshCookie: { type: apiKey, in: cookie, name: pf_refresh }
+    csrfHeader: { type: apiKey, in: header, name: X-CSRF-Token }
+  parameters:
+    ResourceID:
+      in: path
+      name: id
+      required: true
+      schema: { type: string, format: uuid }
+    IdempotencyKey:
+      in: header
+      name: Idempotency-Key
+      required: true
+      schema: { type: string, minLength: 8, maxLength: 128 }
+  schemas:
+    MoneyString:
+      type: string
+      pattern: "^-?[0-9]+(\\.[0-9]+)?$"
+      examples: ["1000.00"]
+    User:
+      type: object
+      required: [id, email, display_name, timezone, language, default_currency]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        display_name: { type: string }
+        timezone: { type: string }
+        language: { type: string }
+        default_currency: { type: string }
+        date_format: { type: string }
+        created_at: { type: string, format: date-time }
+    Account:
+      type: object
+      required: [id, name, type, balance_side, currency_code, opening_balance, calculated_balance, opening_date, is_archived]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        type: { type: string }
+        balance_side: { type: string, enum: [asset, liability] }
+        currency_code: { type: string }
+        opening_balance: { $ref: "#/components/schemas/MoneyString" }
+        calculated_balance: { $ref: "#/components/schemas/MoneyString" }
+        opening_date: { type: string, format: date }
+        is_archived: { type: boolean }
+    CreateAccount:
+      type: object
+      additionalProperties: false
+      required: [name, type, currency_code, opening_balance, opening_date]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        type: { type: string, enum: [cash, bank, savings, current, digital_wallet, credit_card, investment, loan, other] }
+        balance_side: { type: string, enum: [asset, liability] }
+        currency_code: { type: string }
+        opening_balance: { $ref: "#/components/schemas/MoneyString" }
+        opening_date: { type: string, format: date }
+        institution: { type: string }
+        account_identifier_masked: { type: string }
+        notes: { type: string }
+    Split:
+      type: object
+      required: [category_id, amount]
+      properties:
+        category_id: { type: string, format: uuid }
+        amount: { $ref: "#/components/schemas/MoneyString" }
+        notes: { type: string }
+    CreateTransaction:
+      type: object
+      additionalProperties: false
+      required: [account_id, type, amount, currency_code, transaction_date]
+      properties:
+        account_id: { type: string, format: uuid }
+        type: { type: string, enum: [income, expense, refund, adjustment] }
+        amount: { $ref: "#/components/schemas/MoneyString" }
+        currency_code: { type: string }
+        category_id: { type: string, format: uuid }
+        transaction_date: { type: string, format: date }
+        description: { type: string }
+        notes: { type: string }
+        reference: { type: string }
+        status: { type: string, enum: [pending, posted], default: posted }
+        original_transaction_id: { type: string, format: uuid }
+        adjustment_effect: { $ref: "#/components/schemas/MoneyString" }
+        splits: { type: array, items: { $ref: "#/components/schemas/Split" } }
+    CreateTransfer:
+      type: object
+      additionalProperties: false
+      required: [source_account_id, destination_account_id, source_amount, destination_amount, transaction_date]
+      properties:
+        source_account_id: { type: string, format: uuid }
+        destination_account_id: { type: string, format: uuid }
+        source_amount: { $ref: "#/components/schemas/MoneyString" }
+        destination_amount: { $ref: "#/components/schemas/MoneyString" }
+        fee: { $ref: "#/components/schemas/MoneyString" }
+        transaction_date: { type: string, format: date }
+        status: { type: string, enum: [pending, posted] }
+        exchange_rate: { type: string }
+        exchange_rate_date: { type: string, format: date }
+        exchange_rate_provider: { type: string }
+    Transaction:
+      type: object
+      required: [id, account_id, type, amount, currency_code, transaction_date, status, source]
+      properties:
+        id: { type: string, format: uuid }
+        account_id: { type: string, format: uuid }
+        type: { type: string }
+        amount: { $ref: "#/components/schemas/MoneyString" }
+        currency_code: { type: string }
+        transaction_date: { type: string, format: date }
+        status: { type: string, enum: [pending, posted, void] }
+        source: { type: string }
+        splits: { type: array, items: { $ref: "#/components/schemas/Split" } }
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          required: [code, message, request_id]
+          properties:
+            code: { type: string }
+            message: { type: string }
+            request_id: { type: string }
+  responses:
+    Health:
+      description: Process is alive
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              data:
+                type: object
+                properties:
+                  status: { const: ok }
+    User:
+      description: Authenticated user and rotated cookies
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              data:
+                type: object
+                properties:
+                  user: { $ref: "#/components/schemas/User" }
+    Error:
+      description: Stable safe error
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }

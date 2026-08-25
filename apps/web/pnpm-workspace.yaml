@@ -1,0 +1,7 @@
+packages:
+  - "."
+
+minimumReleaseAgeExclude:
+  - '@tanstack/query-core'
+  - '@tanstack/react-query'
+  - '@types/react-dom'
